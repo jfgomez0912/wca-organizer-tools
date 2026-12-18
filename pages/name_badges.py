@@ -27,17 +27,21 @@ ENCODINGS = {
     "UTF-8": "utf-8",
 }
 
+# Labels are plain strings, or {"m", "f", "o"} dicts keyed by WCIF gender where
+# the language has gendered role names ("o" is also the fallback).
 ROLE_LABELS = {
     "English": {
         "delegate": "Delegate",
         "organizer": "Organizer",
+        "dataentry": "Data Entry",
         "competitor": "Competitor",
         "staff": "Staff",
     },
     "Spanish": {
-        "delegate": "Delegado",
-        "organizer": "Organizador",
-        "competitor": "Competidor",
+        "delegate": {"m": "Delegado", "f": "Delegada", "o": "Delegado/a"},
+        "organizer": {"m": "Organizador", "f": "Organizadora", "o": "Organizador/a"},
+        "dataentry": {"m": "Digitador", "f": "Digitadora", "o": "Digitador/a"},
+        "competitor": {"m": "Competidor", "f": "Competidora", "o": "Competidor/a"},
         "staff": "Staff",
     },
 }
@@ -114,7 +118,7 @@ def generate_badges(wcif: dict) -> None:
     )
 
     include_roles = st.checkbox(
-        "Include role column (Delegate / Organizer / Competitor, from the WCIF)",
+        "Include role column (Delegate / Organizer / Data Entry / Competitor / Staff, from the WCIF)",
         value=True,
     )
     role_labels = None

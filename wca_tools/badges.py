@@ -114,20 +114,51 @@ def qr_png_bytes(url: str, module_rgb: tuple[int, int, int] = (0, 0, 0)) -> byte
     return buf.getvalue()
 
 
-def person_role(person: dict, labels: dict[str, str]) -> str:
+DATA_ENTRY_CODE = "staff-dataentry"
+
+# A role label is either a plain string or a {"m": ..., "f": ..., "o": ...} dict
+# keyed by WCIF gender, for languages with gendered role names.
+RoleLabel = str | dict[str, str]
+
+
+def is_data_entry(person: dict) -> bool:
+    """Whether the person holds the Data Entry role in the WCIF.
+
+    Scheduling tools (Delegate Dashboard, Groupifier, ...) store it as the custom
+    role ``staff-dataentry``; an assignment with that code counts too.
+    """
+    if DATA_ENTRY_CODE in person.get("roles", []):
+        return True
+    return any(
+        a.get("assignmentCode") == DATA_ENTRY_CODE
+        for a in person.get("assignments", [])
+    )
+
+
+def person_role(person: dict, labels: dict[str, RoleLabel]) -> str:
     """Map a WCIF person to a single role label.
 
-    Priority: delegate > organizer > competitor (if competing) > staff. Someone
-    accepted but not competing, with no delegate/organizer role, is treated as staff.
+    Priority: delegate > organizer > data entry > competitor (if competing) >
+    staff. Someone accepted but not competing, with none of the other roles, is
+    treated as staff. The ``dataentry`` label is optional: without it, data-entry
+    people fall through to competitor/staff. Gendered labels are resolved with
+    the person's WCIF ``gender`` (``m``/``f``/``o``), falling back to ``o``.
     """
     roles = person.get("roles", [])
     if "delegate" in roles or "trainee-delegate" in roles:
-        return labels["delegate"]
-    if "organizer" in roles:
-        return labels["organizer"]
-    if (person.get("registration") or {}).get("isCompeting"):
-        return labels["competitor"]
-    return labels["staff"]
+        key = "delegate"
+    elif "organizer" in roles:
+        key = "organizer"
+    elif "dataentry" in labels and is_data_entry(person):
+        key = "dataentry"
+    elif (person.get("registration") or {}).get("isCompeting"):
+        key = "competitor"
+    else:
+        key = "staff"
+    label = labels[key]
+    if isinstance(label, dict):
+        return label.get(person.get("gender"), label["o"])
+    return label
 
 
 def build_badge_df(
@@ -136,7 +167,7 @@ def build_badge_df(
     comp_url: str,
     country_names: dict[str, str] | None = None,
     short_max: int = 20,
-    role_labels: dict[str, str] | None = None,
+    role_labels: dict[str, RoleLabel] | None = None,
 ) -> pd.DataFrame:
     """Build the badge table: identity, country, per-event PBs and QR filename.
 
@@ -146,7 +177,8 @@ def build_badge_df(
     ``short_name`` column holds each name shortened to ``short_max`` characters.
     Columns use short snake_case names; per-event columns are keyed by event id
     (e.g. ``333_single``, ``333_avg``). When ``role_labels`` is given (keys
-    ``delegate``/``organizer``/``competitor``), a ``role`` column is added.
+    ``delegate``/``organizer``/``competitor``/``staff``, optional ``dataentry``),
+    a ``role`` column is added; see :func:`person_role`.
     """
     country_names = country_names or {}
     # Show an average column for an event only when at least one person has an
